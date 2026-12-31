@@ -69,7 +69,9 @@ var flashingReady = true;
 var logMsgs = [];
 
 var skipWelcome = false;
-var alertOnBeta = false;
+var alertOnBeta = true;
+
+var latestBranchTags = {};
 
 var settings = {
     "customizeConfig": butCustomize,
@@ -322,9 +324,9 @@ function updateProgress(part, percentage) {
         let progressBar = progress[i];
         // fix a bug with the progress bar?
         if(currHighestProgress>currProgress){
+            console.log("progress went down somehow");
             currProgress=currHighestProgress;
         } else {
-            console.log("progress went down somehow");
             currHighestProgress=currProgress;
         }
         progressBar.setAttribute("aria-valuenow", currProgress);
@@ -456,10 +458,24 @@ function sdstat(status="success",annotation="success"){
     return l;
 }
 
-function logMsg(text) {
-    const rmsg = (new DOMParser().parseFromString(text, "text/html")).body.textContent;
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+// logMsg renders into the log via innerHTML. Callers that build their own
+// trusted markup (errorMsg/debugMsg) pass isHtml=true; everything else is
+// treated as untrusted text and HTML-escaped to prevent DOM-based XSS from
+// filenames, device/server strings, URLs, etc.
+function logMsg(text, isHtml = false) {
+    const markup = isHtml ? text : escapeHtml(text);
+    const rmsg = (new DOMParser().parseFromString(markup, "text/html")).body.textContent;
     logMsgs.push(rmsg);
-    log.innerHTML += text + "<br>";
+    log.innerHTML += markup + "<br>";
 
     // Remove old log content
     if (log.textContent.split("\n").length > maxLogLength + 1) {
@@ -498,17 +514,17 @@ function debugMsg(...args) {
     let prefix = "<span class=\"text-primary\">[" + top.func + ":" + top.pos + "]</span> ";
     for (let arg of args) {
         if (typeof arg == "string") {
-            logMsg(prefix + arg);
+            logMsg(prefix + escapeHtml(arg), true);
         } else if (typeof arg == "number") {
-            logMsg(prefix + arg);
+            logMsg(prefix + escapeHtml(arg), true);
         } else if (typeof arg == "boolean") {
-            logMsg(prefix + arg ? "true" : "false");
+            logMsg(prefix + (arg ? "true" : "false"), true);
         } else if (Array.isArray(arg)) {
-            logMsg(prefix + "[" + arg.map(value => espTool.toHex(value)).join(", ") + "]");
+            logMsg(prefix + "[" + arg.map(value => espTool.toHex(value)).join(", ") + "]", true);
         } else if (typeof arg == "object" && (arg instanceof Uint8Array)) {
-            logMsg(prefix + "[" + Array.from(arg).map(value => espTool.toHex(value)).join(", ") + "]");
+            logMsg(prefix + "[" + Array.from(arg).map(value => espTool.toHex(value)).join(", ") + "]", true);
         } else {
-            logMsg(prefix + "Unhandled type of argument:" + typeof arg);
+            logMsg(prefix + "Unhandled type of argument:" + escapeHtml(typeof arg), true);
             console.log(arg);
         }
         prefix = ""; // Only show for first argument
@@ -516,8 +532,8 @@ function debugMsg(...args) {
 }
 
 function errorMsg(text) {
-    logMsg("<span class=\"text-danger fw-bold\">Error:</span> " + text);
-    logMsg("<span class=\"text-warning text-uppercase fw-bold\">Notice: </span> " + "You must reload this webpage to continue");
+    logMsg("<span class=\"text-danger fw-bold\">Error:</span> " + escapeHtml(text), true);
+    logMsg("<span class=\"text-warning text-uppercase fw-bold\">Notice: </span> " + "You must reload this webpage to continue", true);
     console.log(text);
     endHelper();
 }
@@ -552,7 +568,17 @@ async function clickWelcome() {
 }
 
 async function clickRejectFlash(){
+    // Attempt to close the tab (only works for script-opened windows); for the
+    // common case where close() is a no-op, block the tool with a denial notice.
     window.close();
+    if (stepBox) {
+        stepBox.innerHTML =
+            '<div class="text-center p-5">' +
+            '<h2 class="text-danger">Access Denied</h2>' +
+            '<p class="lead">You must accept the Terms of Use to use the O.MG Web Flasher.</p>' +
+            '<p>Reload this page if you wish to review the agreement again.</p>' +
+            '</div>';
+    }
 }
 
 async function clickHardware() {
@@ -732,9 +758,9 @@ async function getFirmwareReleases(){
                     // https://api.github.com/repos/O-MG/O.MG-Firmware/releases/*/assets
                     // to populate this in the future, right now we have to build the list 
                     releases[element["target_commitish"]]=element;
+                    latestBranchTags[element["target_commitish"]]=element["tag_name"];
                     releases[element["target_commitish"]]["version"]=element["tag_name"];
                     releases[element["target_commitish"]]["author"]=element["author"]["login"];
-                    delete(element["target_commitish"]["author"]);
                     // for now
                     release_list.push(releases[element["target_commitish"]]);
                 }
@@ -895,7 +921,7 @@ async function getFirmwareFiles(branch, erase = false, bytes = 0x00) {
             const response = await fetchWithRetry(requestFile);
             
             if (!response) {
-                const consiseError = "An error has occurred downloading firmware files from the server. Please clearing your cache and restarting your browser, then try again. If this is due to content filtering and/or intermittent GitHub issues, you can use out <a href='https://github.com/O-MG/O.MG-Firmware/releases/tag/v2.5-230226.1'>Python Flasher</a> instead.";
+                const consiseError = "An error has occurred downloading firmware files from the server. Please clearing your cache and restarting your browser, then try again. If this is due to content filtering and/or intermittent GitHub issues, you can use our <a href='https://github.com/O-MG/O.MG-Firmware/releases/tag/v2.5-230226.1'>Python Flasher</a> instead.";
                 logMsg(`Invalid file downloaded ${file.name}`);
                 sdstat("error", "server-error-undefined-firmware");
                 setStatusAlert(consiseError, "danger");
@@ -1137,7 +1163,7 @@ async function clickProgram() {
         updateCoreProgress(70);
         logMsg("Attempting to perform bit-patching on firmware");
         if(!diagnosticFirmware){
-            bins = await patchFlash(bins);        
+            bins = await patchFlash(bins, branch);        
             if (debugState) {
                 console.log("debug patched memory dump");
                 console.log(bins);
@@ -1196,7 +1222,14 @@ async function clickProgram() {
     }
 }
 
-async function patchFlash(bin_list) {
+// v4 or later; unknown versions count as modern
+function isModernFirmware(branch) {
+    const tag = branch.startsWith("branch-") ? latestBranchTags[branch.slice("branch-".length)] : branch;
+    const match = /^v?(\d+)\./.exec(tag || "");
+    return !match || parseInt(match[1], 10) >= 4;
+}
+
+async function patchFlash(bin_list, branch) {
     // only work on lists
     const findBase330 = (orig_data, search, replacement) => {
         let mod_array = new Uint8Array(orig_data);
@@ -1244,21 +1277,24 @@ async function patchFlash(bin_list) {
             }
             
             // init and blank out file system
-            // temporarily removied
             let ccfg = "INIT;"; // e=3;
-            /*
-            for(let i = 1; i < 8; i++){
-            	ccfg+=`F:payload${i}=0;`
+            if (!isModernFirmware(branch)) {
+                ccfg += "F:keylog=0;";
+                for(let i = 1; i < 8; i++){
+                    ccfg+=`F:payload${i}=0;`
+                }
+                // prepare boot and hid file slots (for supported devices)
+                ccfg += "F:bootscript=4;F:hidxfile=16;";
+                // set the payload slots on supported devices
+                for(let i = 1; i < 51; i++){
+                    ccfg+=`F:payload${i}=4;`
+                }
+                // add keylog slot for supported devices, ignored on unsupported hw
+                ccfg+="F:keylog=100%F;"
+                logMsg("Pre-v4 firmware (" + branch + "): added payload, bootscript, hidx and keylog slots to configuration");
+            } else {
+                logMsg("v4 or later firmware (" + branch + "): skipped legacy payload slot setup");
             }
-            // prepare boot and hid file slots (for supported devices)
-            ccfg += "F:bootscript=4;F:hidxfile=16;";
-            // set the payload slots on supported devices
-            for(let i = 1; i < 51; i++){
-            	ccfg+=`F:payload${i}=4;`
-            }
-            // add keylog slot for supported devices, ignored on unsupported hw
-            ccfg+="F:keylog=100%F;"
-            */
             for (var setting in configuration) {
                 ccfg+=`S:${setting}=${configuration[setting]};`;
             }
@@ -1499,9 +1535,13 @@ function statusPageUpdate(status=true){
     } else {
         // set headers
         successHeader.textContent = "Failure!";
-        stateIcon.src=("assets/cross.png");
-        stateInfoMessage.classList.remove("d-none");
-        successMessage.textcontent = "Programming did not complete. Check log file!";
+        if (stateIcon) {
+            stateIcon.src = "assets/cross.png";
+        }
+        if (stateInfoMessage) {
+            stateInfoMessage.classList.remove("d-none");
+        }
+        successMessage.textContent = "Programming did not complete. Check log file!";
     }
 }
 
@@ -1513,7 +1553,6 @@ function toggleUIProgram(state) {
     if (state) {
         statusStep3.classList.remove("bi-x-circle", "bi-circle", "bi-check-circle");
         statusStep3.classList.add("bi-check-circle");
-        sleep(5000)
         switchStep("step-success");
         statusPageUpdate(state);
     } else {

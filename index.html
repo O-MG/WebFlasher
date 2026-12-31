@@ -282,15 +282,15 @@
 									</div>
 									<div>
 										
-										<p class="lead text-center" id="success-msg">
-											<p class=""lead">
+										<div class="lead text-center" id="success-msg">
+											<p class="lead">
 												To use the O.MG Device: Remove the O.MG Device from the Programmer. Then connect the active end to a USB port. 
 												Then connect to the O.MG's WiFi network. Then browse to http://192.168.4.1/. 
 												<br/>BEFORE USE, FULLY READ THE <a href="https://github.com/O-MG/O.MG-Firmware/wiki">USAGE & SAFETY INSTRUCTIONS</a>
 											</p>
 											<div style="text-align: left;">
 												SPECS:
-												<ul style="font-weight: normal;"></ulstyle>
+												<ul style="font-weight: normal;">
 													<li>Power: 5v (+/- 0.5v), 500mA</li>
 													<li>Radio: 802.11b/g/n (2.4GHz)</li>
 													<li>For Devices with passthrough capability (O.MG Cable, O.MG Adapter, & O.MG UnBlocker):
@@ -301,7 +301,7 @@
 													</li>
 												</ul>
 											</div>
-										</p>
+										</div>
 										<p class="d-none text-center" id="success-state-msg"> 
 											Further details about the current flashing process can be seen in the flasher log (button in the top right of this screen).
 										</p> 
@@ -328,8 +328,8 @@
 				</div>
 				<div class="modal-footer">
 					<div class="form-check form-switch form-control-lg">
-						<label class="form-check-label" for="flexSwitchCheckDefault">Auto Scroll</label>
-						<input class="form-check-input" type="checkbox" id="btnAutoscroll" id="flexSwitchCheckDefault" checked>
+						<label class="form-check-label" for="btnAutoscroll">Auto Scroll</label>
+						<input class="form-check-input" type="checkbox" id="btnAutoscroll" checked>
 					</div>
 					<button type="button" class="btn btn-dark" id="btnDownload">Download</button>
 					<button type="button" class="btn btn-dark" id="btnClear">Clear</button>
@@ -442,7 +442,7 @@
 				</div>
 				<div class="modal-body">
 					<div class="container-fluid">
-						<div id="welcome-instructions" class="carousel slide carousel-fade" data-bs-ride="carousel" data-bs-interval="5000">
+						<div id="welcome-instructions-help" class="carousel slide carousel-fade" data-bs-ride="carousel" data-bs-interval="5000">
 							<div class="carousel-inner">
 								<div class="carousel-item active">
 									<img src="assets/welcome-instructions.png" class="img-fluid p-2" alt="Welcome Instructions">
@@ -525,6 +525,6 @@
 			</div>
 		</div>
 	</div>
-    <script src="js/bootstrap.min.js "></script>
+    <script src="js/bootstrap.min.js"></script>
 </body>
 </html>
